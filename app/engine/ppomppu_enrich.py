@@ -320,9 +320,11 @@ async def enrich_missing_ppomppu_malls(
         nonlocal filled, blocked, no_link, errors, attempted, count_bumped
         consec_blocked = 0
         filled_here = 0
-        for row in items:
+        for idx, row in enumerate(items):
             if consec_blocked >= 3 and filled_here == 0:
                 break
+            if source == "ppomppu" and idx > 0:
+                await asyncio.sleep(3.0)
             attempted += 1
             try:
                 detail = await asyncio.wait_for(
@@ -497,8 +499,6 @@ async def enrich_missing_ppomppu_malls(
                 by_source[source]["filled"] += 1
             if int(row["deal_id"]) not in filled_ids:
                 filled_ids.append(int(row["deal_id"]))
-            if source == "ppomppu":
-                await asyncio.sleep(3.0)
 
     if grouped:
         await asyncio.gather(*(_run_source(src, items) for src, items in grouped.items()))
