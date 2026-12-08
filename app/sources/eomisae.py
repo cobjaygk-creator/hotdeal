@@ -22,7 +22,7 @@ class EomisaeSource:
 
     async def fetch_latest(self, client: PoliteClient) -> list[RawPost]:
         return await fetch_parsed(
-            client, RSS_URL, parse_rss, timeout=20.0, max_retries=1, curl_fallback=False
+            client, RSS_URL, parse_rss, timeout=20.0, max_retries=1, curl_fallback=True
         )
 
 
