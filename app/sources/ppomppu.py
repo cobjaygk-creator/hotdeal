@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 from selectolax.parser import HTMLParser
 
+from app.config import PPOMPPU_PROXY_URL
 from app.http_client import PoliteClient
 from app.sources import RawPost
 from app.util.timeparse import parse_int, parse_kr_datetime
@@ -28,7 +29,7 @@ class PpomppuSource:
         """RSS-only from datacenter hosts; CDN thumbs are derived from post id."""
         try:
             result = await client.get(
-                RSS_URL, timeout=RSS_TIMEOUT_SEC, max_retries=2, proxy=None
+                RSS_URL, timeout=RSS_TIMEOUT_SEC, max_retries=2, proxy=PPOMPPU_PROXY_URL or None
             )
             if result.not_modified or not result.text:
                 return []
