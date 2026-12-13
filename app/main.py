@@ -815,6 +815,7 @@ async def family_index(
     year: int | None = None,
     month: int | None = None,
     wish: str | None = None,
+    status: str | None = None,
 ):
     cats = parse_cats(cat or [])
     entry_only = code == "1"
@@ -822,6 +823,7 @@ async def family_index(
     min_disc = disc if disc in DISC_OPTIONS else None
     cal_view = view == "calendar"
     wish_only = wish == "1"
+    status_filter = status if status in ("closing_soon", "upcoming", "ended") else None
 
     # 찜 필터용 wish_ids 로드 (로그인 사용자만)
     wish_ids: set[int] = set()
@@ -829,11 +831,12 @@ async def family_index(
     if current_user:
         wish_ids = set(await user_auth.list_family_wish_ids(_db(), user_id=current_user["id"]))
 
+    include_ended = status_filter == "ended"
     sales = await list_sales(
         _db(),
         categories=cats,
         entry_only=entry_only,
-        include_ended=False,
+        include_ended=include_ended,
         sort=sort,
         min_disc=min_disc,
     )
@@ -843,6 +846,8 @@ async def family_index(
 
     def _visible(s: dict) -> bool:
         st = s["status"]
+        if include_ended:
+            return True
         if st in ("진행중", "예정"):
             return True
         if st == "확인필요":
@@ -850,6 +855,14 @@ async def family_index(
         return False
 
     live = [s for s in sales if _visible(s)]
+
+    if status_filter == "closing_soon":
+        live = [s for s in live if s["status"] == "진행중" and s.get("dday") is not None and s["dday"] <= 1]
+    elif status_filter == "upcoming":
+        live = [s for s in live if s["status"] == "예정"]
+    elif status_filter == "ended":
+        live = [s for s in live if s["status"] not in ("진행중", "예정", "확인필요")]
+
     if wish_only and wish_ids:
         live = [s for s in live if s["id"] in wish_ids]
 
@@ -874,10 +887,12 @@ async def family_index(
     urgent.sort(key=lambda s: s["dday"])
 
     last = await get_meta(_db(), "last_family_collect_at")
+    all_sales = await list_sales(_db(), include_ended=False)
     stats = {
-        "live": sum(1 for s in live if s["status"] == "진행중"),
-        "upcoming": sum(1 for s in live if s["status"] == "예정"),
-        "codes": sum(1 for s in live if s.get("has_entry_code")),
+        "live": sum(1 for s in all_sales if s["status"] == "진행중"),
+        "upcoming": sum(1 for s in all_sales if s["status"] == "예정"),
+        "closing_soon": sum(1 for s in all_sales if s["status"] == "진행중" and s.get("dday") is not None and s["dday"] <= 1),
+        "codes": sum(1 for s in all_sales if s.get("has_entry_code")),
         "last": last,
     }
 
@@ -915,6 +930,7 @@ async def family_index(
             "stats": stats,
             "wish_only": wish_only,
             "wish_ids": list(wish_ids),
+            "status_filter": status_filter,
         },
     )
 

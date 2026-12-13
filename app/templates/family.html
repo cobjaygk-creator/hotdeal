@@ -2,58 +2,49 @@
 {% block title %}패밀리세일 · 핫딜모음{% endblock %}
 {% block body %}
 
-{# ── Hero 배너 ── #}
-<div class="fam-hero">
-  <div class="fam-hero-inner">
-    <p class="page-kicker">FAMILY SALE</p>
-    <h1 id="family-title">패밀리세일</h1>
-    <div class="fam-hero-stats">
-      <span><b>{{ stats.live }}</b> 진행중</span>
-      <span class="fam-hero-sep">·</span>
-      <span><b>{{ stats.upcoming }}</b> 예정</span>
-      {% if stats.codes %}<span class="fam-hero-sep">·</span><span><b>{{ stats.codes }}</b> 입장코드</span>{% endif %}
-    </div>
+{# ── 헤더 ── #}
+<div class="fam-header">
+  <div class="fam-header-inner">
+    <h1 class="fam-header-title">패밀리세일</h1>
+    <p class="fam-header-desc">국내외 브랜드 패밀리세일 · 블랙프라이데이 · 브랜드데이 일정 총정리</p>
   </div>
-  <p class="fam-hero-sub"><span class="title-live-dot dot"></span>마지막 수집 {{ stats.last | kst }}</p>
 </div>
 
-{# ── D-day 임박 타임라인 (7일 이내 마감, 그리드 뷰에서만) ── #}
-{% if urgent and not cal_view %}
-<section class="fam-urgent" aria-label="이번 주 마감 임박">
-  <h2 class="fam-urgent-head">⏰ 이번 주 마감</h2>
-  <ul class="fam-urgent-list">
-    {% for s in urgent %}
-    <li class="fam-urgent-item">
-      <a class="fam-urgent-link"
-         href="{{ s.deal_url or s.source_url }}"
-         target="_blank" rel="noopener noreferrer">
-        <span class="fam-dday-badge {% if s.dday <= 1 %}red{% elif s.dday <= 3 %}orange{% endif %}">D-{{ s.dday }}</span>
-        <span class="fam-urgent-info">
-          <span class="fam-urgent-title">{{ s.title }}</span>
-          <span class="fam-urgent-sub">
-            {% if s.brands_label and s.brands_label != '-' %}{{ s.brands_label }} · {% endif %}
-            {{ s.end_date }} 종료{% if s.discount_label %} · {{ s.discount_label }}{% endif %}
-          </span>
-        </span>
-        <span class="fam-urgent-arrow">›</span>
-      </a>
-      {% if s.source_url and s.deal_url %}
-      <a class="fam-src-icon" href="{{ s.source_url }}" target="_blank" rel="noopener noreferrer" title="원문 보기">↗</a>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
+{# ── 상태 탭 ── #}
+<div class="fam-status-tabs">
+  {%- set bp = [] -%}
+  {%- for c in cats %}{%- set _ = bp.append('cat=' ~ c) %}{%- endfor -%}
+  {%- if entry_only %}{%- set _ = bp.append('code=1') %}{%- endif -%}
+  {%- if sort and sort != 'dday' %}{%- set _ = bp.append('sort=' ~ sort) %}{%- endif -%}
+  {%- if disc %}{%- set _ = bp.append('disc=' ~ disc) %}{%- endif -%}
 
-{# ── 필터 칩 (카테고리) ── #}
+  <a class="fam-status-tab {% if not status_filter %}on{% endif %}"
+     href="/family{% if bp %}?{{ bp | join('&') }}{% endif %}">
+    진행중 전체 <span class="fam-tab-count">{{ stats.live }}</span>
+  </a>
+  {%- set cs = bp + ['status=closing_soon'] -%}
+  <a class="fam-status-tab {% if status_filter == 'closing_soon' %}on{% endif %}"
+     href="/family?{{ cs | join('&') }}">
+    오늘·내일 마감{% if stats.closing_soon %} <span class="fam-tab-count soon">{{ stats.closing_soon }}</span>{% endif %}
+  </a>
+  {%- set up = bp + ['status=upcoming'] -%}
+  <a class="fam-status-tab {% if status_filter == 'upcoming' %}on{% endif %}"
+     href="/family?{{ up | join('&') }}">
+    오픈 예정 <span class="fam-tab-count">{{ stats.upcoming }}</span>
+  </a>
+  {%- set ed = bp + ['status=ended'] -%}
+  <a class="fam-status-tab {% if status_filter == 'ended' %}on{% endif %}"
+     href="/family?{{ ed | join('&') }}">종료됨</a>
+</div>
+
+{# ── 카테고리 필터 칩 ── #}
 <div class="chip-row" id="family-cats" role="tablist" aria-label="패밀리세일 분류">
   {%- set base_params = [] -%}
+  {%- if status_filter %}{%- set _ = base_params.append('status=' ~ status_filter) %}{%- endif -%}
   {%- if entry_only %}{%- set _ = base_params.append('code=1') %}{%- endif -%}
   {%- if sort and sort != 'dday' %}{%- set _ = base_params.append('sort=' ~ sort) %}{%- endif -%}
   {%- if disc %}{%- set _ = base_params.append('disc=' ~ disc) %}{%- endif -%}
-  {%- if cal_view %}{%- set _ = base_params.append('view=calendar') %}{%- endif -%}
-  <a class="filter-chip {% if not cats %}on{% endif %}" href="/family{% if base_params %}?{{ base_params | join('&') }}{% endif %}">전체 <span class="count">{{ stats.live + stats.upcoming }}</span></a>
+  <a class="filter-chip {% if not cats %}on{% endif %}" href="/family{% if base_params %}?{{ base_params | join('&') }}{% endif %}">전체</a>
   {% for c in all_cats %}
     {%- set cp = base_params + ['cat=' ~ c] -%}
     <span class="filter-chip-wrap" data-cat="{{ c }}">
@@ -71,13 +62,13 @@
   {% endif %}
 </div>
 
-{# ── 정렬 + 할인율 필터 + 뷰 토글 + 브랜드 검색 ── #}
+{# ── 정렬 + 할인율 + 뷰 토글 + 검색 ── #}
 <div class="fam-sort-bar">
-  {# 정렬 (캘린더 뷰에서는 숨김) #}
   {% if not cal_view %}
   <div class="fam-sort-group">
     <span class="fam-sort-label">정렬</span>
     {%- set sp = [] -%}
+    {%- if status_filter %}{%- set _ = sp.append('status=' ~ status_filter) %}{%- endif -%}
     {%- for c in cats %}{%- set _ = sp.append('cat=' ~ c) %}{%- endfor -%}
     {%- if entry_only %}{%- set _ = sp.append('code=1') %}{%- endif -%}
     {%- if disc %}{%- set _ = sp.append('disc=' ~ disc) %}{%- endif -%}
@@ -86,10 +77,10 @@
     <a class="fam-sort-pill {% if sort == s_opt %}on{% endif %}" href="/family?{{ scp | join('&') }}">{{ s_label }}</a>
     {%- endfor -%}
   </div>
-  {# 할인율 필터 #}
   <div class="fam-sort-group">
     <span class="fam-sort-label">할인율</span>
     {%- set dp = [] -%}
+    {%- if status_filter %}{%- set _ = dp.append('status=' ~ status_filter) %}{%- endif -%}
     {%- for c in cats %}{%- set _ = dp.append('cat=' ~ c) %}{%- endfor -%}
     {%- if entry_only %}{%- set _ = dp.append('code=1') %}{%- endif -%}
     {%- if sort and sort != 'dday' %}{%- set _ = dp.append('sort=' ~ sort) %}{%- endif -%}
@@ -101,9 +92,9 @@
   </div>
   {% endif %}
 
-  {# 뷰 토글 (그리드 ↔ 캘린더) #}
   <div class="fam-sort-group fam-view-toggle">
     {%- set vp = [] -%}
+    {%- if status_filter %}{%- set _ = vp.append('status=' ~ status_filter) %}{%- endif -%}
     {%- for c in cats %}{%- set _ = vp.append('cat=' ~ c) %}{%- endfor -%}
     {%- if entry_only %}{%- set _ = vp.append('code=1') %}{%- endif -%}
     {%- if sort and sort != 'dday' %}{%- set _ = vp.append('sort=' ~ sort) %}{%- endif -%}
@@ -113,10 +104,9 @@
     <a class="fam-sort-pill {% if cal_view %}on{% endif %}" href="/family?{{ vcp | join('&') }}" title="캘린더 뷰">📅 캘린더</a>
   </div>
 
-  {# 브랜드 검색 (그리드 뷰에서만) #}
   {% if not cal_view %}
   <div class="fam-sort-group fam-brand-search-wrap">
-    <input class="fam-brand-search" id="fam-brand-search" type="search" placeholder="브랜드 검색…" autocomplete="off" aria-label="브랜드 검색">
+    <input class="fam-brand-search" id="fam-brand-search" type="search" placeholder="브랜드·키워드 검색…" autocomplete="off" aria-label="브랜드 검색">
   </div>
   {% endif %}
 
@@ -186,63 +176,53 @@
 {% else %}
 <div class="deal-layout">
   <main class="deal-list-column">
-    <ul class="fam-grid" id="family-body" data-view="vertical">
+    <ul class="fam-list" id="family-body">
       {% for s in sales %}
-      <li class="fam-card{% if s.has_entry_code %} has-code{% endif %}"
+      <li class="fam-row{% if s.has_entry_code %} has-code{% endif %}"
           data-brand="{{ s.brands_label | lower }}" data-title="{{ s.title | lower }}">
-        {# 카드 전체 = 세일 사이트 직행 (deal_url 우선, 없으면 원문) #}
-        <a class="fam-card-link"
+        <a class="fam-row-link"
            href="{{ s.deal_url or s.source_url }}"
            target="_blank" rel="noopener noreferrer">
-          <div class="fam-cover{% if s.thumbnail_url %} has-img{% endif %}">
-            {% if s.dday is not none %}
-            <span class="fam-dday-badge {% if s.dday <= 1 %}red{% elif s.dday <= 3 %}orange{% endif %}">D-{{ s.dday }}</span>
-            {% endif %}
-            <div class="fam-badges">
-              <span class="fam-badge status {% if s.status == '진행중' %}live{% endif %}">
+          <div class="fam-row-body">
+            <div class="fam-row-tags">
+              <span class="fam-row-status {% if s.status == '진행중' %}live{% elif s.status == '예정' %}upcoming{% elif s.status == '종료' %}ended{% endif %}">
                 {% if s.status == '확인필요' %}기간미정{% else %}{{ s.status }}{% endif %}
               </span>
-              {% if s.has_entry_code %}<span class="fam-badge code">입장코드</span>{% endif %}
-              {% if s.status == '예정' and s.dday == 1 %}<span class="fam-badge tomorrow">내일시작</span>{% endif %}
+              {% if s.dday is not none %}
+              <span class="fam-row-dday {% if s.dday <= 1 %}red{% elif s.dday <= 3 %}orange{% endif %}">D-{{ s.dday }}</span>
+              {% endif %}
+              {% if s.has_entry_code %}<span class="fam-row-tag code">코드</span>{% endif %}
+              {% if s.cats_label %}<span class="fam-row-tag">{{ s.cats_label }}</span>{% endif %}
+              {% if s.brands_label and s.brands_label != '-' %}<span class="fam-row-tag brand">{{ s.brands_label }}</span>{% endif %}
             </div>
-            {% if s.thumbnail_url %}
-            <img class="fam-cover-img" src="{{ s.thumbnail_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">
-            {% if s.discount_label %}<span class="fam-cover-badge">{{ s.discount_label }}</span>{% endif %}
-            {% else %}
-            <span class="fam-cover-num">{{ s.discount_label or s.sale_type }}</span>
-            {% if s.discount_label %}<span class="fam-cover-type">{{ s.sale_type }}</span>{% endif %}
-            {% endif %}
-          </div>
-          <div class="fam-body">
-            {% if s.brands_label and s.brands_label != '-' %}
-            <span class="fam-eyebrow">{{ s.brands_label }}</span>
-            {% endif %}
-            <span class="fam-title">{{ s.title }}</span>
-            <div class="fam-meta">
-              {% if s.cats_label %}<span class="fam-cats">{{ s.cats_label }}</span>{% endif %}
+            <span class="fam-row-title">{{ s.title }}</span>
+            <div class="fam-row-foot">
+              {% if s.discount_label %}<span class="fam-row-disc">최대 {{ s.discount_label }}</span>{% endif %}
               {% if s.start_date or s.end_date %}
-              <span class="fam-date">{{ s.start_date or '?' }} ~ {{ s.end_date or '?' }}</span>
+              <span class="fam-row-date">{{ s.start_date or '?' }} ~ {{ s.end_date or '소진 시 종료' }}</span>
               {% endif %}
             </div>
           </div>
+          {% if s.thumbnail_url %}
+          <div class="fam-row-thumb">
+            <img src="{{ s.thumbnail_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">
+          </div>
+          {% endif %}
         </a>
-        {# 하단 액션 바 #}
-        <div class="fam-actions">
-          <div class="fam-actions-left">
-            {% if s.source_url %}
+        <div class="fam-row-actions">
+          <div class="fam-row-actions-left">
+            {% if s.source_url and s.deal_url %}
             <a class="fam-action-src" href="{{ s.source_url }}" target="_blank" rel="noopener noreferrer">원문 ↗</a>
             {% endif %}
             <a class="fam-action-detail" href="/family/{{ s.id }}">자세히</a>
           </div>
-          <div class="fam-actions-right">
-            {# 알림 버튼 (로그인 사용자만) #}
+          <div class="fam-row-actions-right">
             {% if request.state.user %}
             <button class="fam-notif-btn" type="button"
                     data-sale-id="{{ s.id }}"
                     aria-label="알림 설정"
                     onclick="famOpenNotifModal(this)">🔔</button>
             {% endif %}
-            {# 찜 버튼 #}
             <button class="fam-wish-btn" type="button"
                     data-sale-id="{{ s.id }}"
                     aria-label="찜하기"
@@ -251,8 +231,6 @@
             <button class="fam-action-code" type="button"
                     data-code="{{ s.entry_code|e }}"
                     onclick="famCopyCode(this)">📋 {{ s.entry_code }}</button>
-            {% elif s.has_entry_code %}
-            <span class="fam-badge code" style="margin:0">입장코드 있음</span>
             {% endif %}
           </div>
         </div>
@@ -269,18 +247,19 @@
       <p class="muted">진행 중인 세일과 입장코드를 한곳에서 확인하세요.</p>
       <div class="rank"><b>{{ stats.live }}</b> 진행중</div>
       <div class="rank"><b>{{ stats.upcoming }}</b> 예정</div>
+      {% if stats.codes %}<div class="rank"><b>{{ stats.codes }}</b> 입장코드</div>{% endif %}
     </section>
     <section class="rail-panel rail-alert">
       <h2>키워드 알림</h2>
       <p class="muted">새 세일 정보를 알려드립니다.</p>
       <a class="btn" href="/alerts">알림 설정</a>
     </section>
+    <p class="muted" style="font-size:11px;text-align:right;margin-top:4px">마지막 수집 {{ stats.last | kst }}</p>
   </aside>
 </div>
 {% endif %}
 
 <script>
-// ── 입장코드 1클릭 복사 ──
 function famCopyCode(btn) {
   const code = btn.dataset.code;
   navigator.clipboard.writeText(code).then(() => {
@@ -296,9 +275,7 @@ function famCopyCode(btn) {
   });
 }
 
-// ── 찜 버튼 (로그인: DB / 비로그인: localStorage) ──
 const FAM_LOGGED_IN = {{ 'true' if request.state.user else 'false' }};
-// 서버에서 내려온 찜 목록 (로그인 사용자만)
 const FAM_WISH_IDS = new Set({{ wish_ids | tojson }});
 
 (function initWish() {
@@ -312,7 +289,6 @@ const FAM_WISH_IDS = new Set({{ wish_ids | tojson }});
     document.querySelectorAll('.fam-wish-btn').forEach(btn => {
       if (wished[btn.dataset.saleId]) btn.classList.add('on');
     });
-    // 로그인 유도 배너
     if (Object.keys(wished).length > 0) _showLoginBanner();
   }
 })();
@@ -324,18 +300,12 @@ async function famToggleWish(btn) {
     try {
       if (inWish) {
         await fetch(`/api/me/family-wishes/${id}`, {method: 'DELETE'});
-        FAM_WISH_IDS.delete(id);
-        btn.classList.remove('on');
+        FAM_WISH_IDS.delete(id); btn.classList.remove('on');
       } else {
-        await fetch(`/api/me/family-wishes/${id}`, {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({notif_d1: true, notif_d0: false}),
-        });
-        FAM_WISH_IDS.add(id);
-        btn.classList.add('on');
+        await fetch(`/api/me/family-wishes/${id}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({notif_d1: true, notif_d0: false})});
+        FAM_WISH_IDS.add(id); btn.classList.add('on');
       }
-    } catch { /* 네트워크 오류 무시 */ }
+    } catch {}
   } else {
     let wished;
     try { wished = JSON.parse(localStorage.getItem('famWish') || '{}'); } catch { wished = {}; }
@@ -355,19 +325,17 @@ function _showLoginBanner() {
   setTimeout(() => b.remove(), 5000);
 }
 
-// ── 브랜드 검색 (클라이언트 필터) ──
 const brandInput = document.getElementById('fam-brand-search');
 if (brandInput) {
   brandInput.addEventListener('input', () => {
     const q = brandInput.value.trim().toLowerCase();
-    document.querySelectorAll('#family-body .fam-card').forEach(card => {
+    document.querySelectorAll('#family-body .fam-row').forEach(card => {
       const match = !q || card.dataset.brand.includes(q) || card.dataset.title.includes(q);
       card.style.display = match ? '' : 'none';
     });
   });
 }
 
-// ── admin: 지금 수집 ──
 document.getElementById("family-collect")?.addEventListener("click", async () => {
   const btn = document.getElementById("family-collect");
   btn.disabled = true; btn.textContent = "수집 중…";
@@ -375,25 +343,18 @@ document.getElementById("family-collect")?.addEventListener("click", async () =>
   catch { btn.disabled = false; btn.textContent = "지금 수집"; }
 });
 
-// ── 카테고리 즐겨찾기 (localStorage) ──
 (function initCatFav() {
   let favs;
   try { favs = JSON.parse(localStorage.getItem('famCatFav') || '{}'); } catch { favs = {}; }
-
   const row = document.getElementById('family-cats');
   if (!row) return;
-
-  // 즐겨찾기된 카테고리를 먼저 오도록 재배열
   const wraps = Array.from(row.querySelectorAll('.filter-chip-wrap'));
   wraps.forEach(w => {
     const cat = w.dataset.cat;
-    if (favs[cat]) {
-      row.insertBefore(w, row.querySelector('.filter-chip-wrap'));
-    }
+    if (favs[cat]) row.insertBefore(w, row.querySelector('.filter-chip-wrap'));
     const btn = w.querySelector('.fam-fav-btn');
     if (btn) btn.classList.toggle('on', !!favs[cat]);
   });
-
   row.addEventListener('click', e => {
     const btn = e.target.closest('.fam-fav-btn');
     if (!btn) return;
@@ -403,22 +364,18 @@ document.getElementById("family-collect")?.addEventListener("click", async () =>
     if (favs[cat]) { delete favs[cat]; btn.classList.remove('on'); }
     else { favs[cat] = 1; btn.classList.add('on'); }
     try { localStorage.setItem('famCatFav', JSON.stringify(favs)); } catch {}
-    // 재배열
     const allWraps = Array.from(row.querySelectorAll('.filter-chip-wrap'));
     allWraps.sort((a, b) => (favs[b.dataset.cat] ? 1 : 0) - (favs[a.dataset.cat] ? 1 : 0));
     allWraps.forEach(w => row.insertBefore(w, row.querySelector('.filter-chip:last-of-type') || null));
   });
 })();
 
-// ── 🔔 알림 미니모달 ──
 let _notifModal = null;
-
 function famOpenNotifModal(btn) {
   const id = Number(btn.dataset.saleId);
   if (_notifModal) { _notifModal.remove(); _notifModal = null; return; }
   _buildNotifModal(id, btn, true, false);
 }
-
 function _buildNotifModal(id, anchorBtn, d1, d0) {
   const m = document.createElement('div');
   m.id = 'fam-notif-modal';
@@ -431,39 +388,22 @@ function _buildNotifModal(id, anchorBtn, d1, d0) {
       <button class="fam-notif-cancel" onclick="document.getElementById('fam-notif-modal').remove()">취소</button>
       <button class="fam-notif-save" onclick="_saveNotif(${id})">저장</button>
     </div>`;
-
-  // 앵커 위치 아래 배치
   const rect = anchorBtn.getBoundingClientRect();
   m.style.cssText = `position:fixed;z-index:300;top:${rect.bottom+6+window.scrollY}px;left:${Math.min(rect.left, window.innerWidth-200)}px`;
   document.body.appendChild(m);
   _notifModal = m;
-
-  // 외부 클릭 닫기
   setTimeout(() => document.addEventListener('click', _notifOutside, {once: true}), 50);
 }
-
 function _notifOutside(e) {
   if (_notifModal && !_notifModal.contains(e.target)) _notifModal.remove();
 }
-
 async function _saveNotif(id) {
   const d1 = document.getElementById('fnm-d1')?.checked ?? true;
   const d0 = document.getElementById('fnm-d0')?.checked ?? false;
   try {
-    await fetch(`/api/me/family-wishes/${id}`, {
-      method: 'PATCH',
-      credentials: 'same-origin',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({notif_d1: d1, notif_d0: d0}),
-    });
-    // 찜이 아직 없으면 찜도 함께 추가
+    await fetch(`/api/me/family-wishes/${id}`, {method: 'PATCH', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({notif_d1: d1, notif_d0: d0})});
     if (!FAM_WISH_IDS.has(id)) {
-      await fetch(`/api/me/family-wishes/${id}`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({notif_d1: d1, notif_d0: d0}),
-      });
+      await fetch(`/api/me/family-wishes/${id}`, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({notif_d1: d1, notif_d0: d0})});
       FAM_WISH_IDS.add(id);
       document.querySelectorAll(`.fam-wish-btn[data-sale-id="${id}"]`).forEach(b => b.classList.add('on'));
     }
