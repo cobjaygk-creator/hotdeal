@@ -424,12 +424,14 @@ async def _scheduled_collect_slow() -> None:
 
 
 async def _scheduled_family() -> None:
-    async with _collection_slot():
-        try:
-            async with _own_db() as conn:
-                await collect_family_sales(conn, state["http"])
-        except Exception:
-            log.exception("family collect failed")
+    try:
+        async with _own_db() as conn:
+            summary = await collect_family_sales(conn, state["http"])
+            log.info("family collect done new=%d updated=%d sources=%s",
+                     summary.get("new", 0), summary.get("updated", 0),
+                     {k: v.get("count") for k, v in summary.get("sources", {}).items()})
+    except Exception:
+        log.exception("family collect failed")
 
 
 async def _scheduled_family_d1_notif() -> None:
