@@ -24,7 +24,7 @@
   position: relative;
   z-index: 1;
   width: min(900px, 100%);
-  height: min(80vh, calc(100vh - 48px));
+  height: min(90vh, calc(100vh - 48px));
   display: flex;
   flex-direction: column;
   background: var(--surface);
