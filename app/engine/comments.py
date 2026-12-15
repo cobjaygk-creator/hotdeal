@@ -7,7 +7,41 @@ from collections import defaultdict
 
 from app.config import SOLDOUT_REPORT_THRESHOLD
 from app.db import utcnow_iso
-from app.engine.auth import hash_password, verify_password
+import asyncio
+import hashlib
+import hmac
+import secrets
+
+from app.engine.auth import verify_password
+
+_PIN_ROUNDS = 10_000
+
+
+def _hash_pin(pin: str) -> str:
+    raw = pin.encode("utf-8")
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", raw, salt, _PIN_ROUNDS)
+    return f"pbkdf2_sha256${salt.hex()}${digest.hex()}"
+
+
+def _verify_pin(pin: str, stored: str) -> bool:
+    if not stored:
+        return False
+    # 구형 auth.hash_password 형식도 호환
+    try:
+        _, salt_hex, digest_hex = stored.split("$")
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(digest_hex)
+    except ValueError:
+        return False
+    # 라운드 수 자동 감지 (기존 20만 라운드 해시 호환)
+    rounds = _PIN_ROUNDS
+    digest = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt, rounds)
+    if hmac.compare_digest(digest, expected):
+        return True
+    # 구형 200000 라운드 시도
+    digest2 = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt, 200_000)
+    return hmac.compare_digest(digest2, expected)
 
 log = logging.getLogger("hotdeal.comments")
 
@@ -206,6 +240,7 @@ async def add_comment(
             raise CommentError("답글 대상을 찾지 못했습니다")
     now = utcnow_iso()
     user_id = int(user["id"]) if user and user.get("id") else None
+    pin_hash = await asyncio.to_thread(_hash_pin, pin_norm)
     await conn.execute(
         """
         INSERT INTO deal_comments(
@@ -217,7 +252,7 @@ async def add_comment(
             int(parent["id"]) if parent else None,
             user_id,
             nick,
-            hash_password(pin_norm),
+            pin_hash,
             client_key,
             text,
             now,
@@ -254,7 +289,7 @@ async def delete_comment(
         return
     allowed = is_admin
     if not allowed and client_key and row["client_key"] == client_key:
-        if pin and verify_password(normalize_pin(pin), row["pin_hash"]):
+        if pin and await asyncio.to_thread(_verify_pin, normalize_pin(pin), row["pin_hash"] or ""):
             allowed = True
     if not allowed:
         raise CommentError("삭제할 수 없습니다")
