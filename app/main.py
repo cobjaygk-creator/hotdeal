@@ -104,6 +104,25 @@ TEMPLATES.env.filters["mall_label"] = mall_label_from_url
 TEMPLATES.env.filters["mall_key"] = mall_key_from_url
 TEMPLATES.env.filters["mall_key_from_label"] = mall_key_from_label
 TEMPLATES.env.filters["clean_title"] = clean_deal_title
+
+
+_PROXIED_HOSTS = frozenset({"cdn2.ppomppu.co.kr"})
+
+
+def _proxied_thumb(url: str | None) -> str | None:
+    if not url:
+        return None
+    try:
+        host = httpx.URL(url).host
+    except Exception:
+        return url
+    if host in _PROXIED_HOSTS:
+        import urllib.parse
+        return "/img-proxy?url=" + urllib.parse.quote(url, safe="")
+    return url
+
+
+TEMPLATES.env.filters["proxied_thumb"] = _proxied_thumb
 TEMPLATES.env.globals["site_url"] = SITE_URL
 TEMPLATES.env.globals["ga_measurement_id"] = GA_MEASUREMENT_ID
 TEMPLATES.env.globals["adsense_publisher_id"] = ADSENSE_PUBLISHER_ID
@@ -354,6 +373,23 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="자동 핫딜 탐지기", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# _PROXIED_HOSTS is defined near TEMPLATES above; reuse it here.
+
+
+@app.get("/img-proxy")
+async def img_proxy(url: str = Query(...)):
+    parsed = httpx.URL(url)
+    if parsed.host not in _PROXIED_HOSTS:
+        raise HTTPException(400, "not a proxied host")
+    try:
+        async with httpx.AsyncClient(verify=False, timeout=10, follow_redirects=True) as c:
+            r = await c.get(url, headers={"Referer": f"https://{parsed.host}/"})
+        content_type = r.headers.get("content-type", "image/jpeg")
+        return Response(content=r.content, media_type=content_type,
+                        headers={"Cache-Control": "public, max-age=86400"})
+    except Exception:
+        raise HTTPException(502, "upstream fetch failed")
 
 
 @app.middleware("http")
